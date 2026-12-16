@@ -30,12 +30,15 @@ npm run lint
 
 - `src/lib/importers/` 証券会社ごとのCSV読み取り。共通の `Trade`（約定）と `Dividend`（配当）に変換する
 - `src/lib/portfolio/positions.ts` 取引履歴から保有（移動平均法）・信用建玉・実現損益を計算する
-- `src/app/` 画面。今はCSVをブラウザ内で読み、保有一覧を表示する
+- `src/lib/portfolio/overrides.ts` 保有の手動補正（履歴より前の保有や、計算が合わない銘柄の上書き）
+- `src/lib/portfolio/valuation.ts` 現在値から評価額・評価損益・前日比を計算する
+- `src/lib/prices/yahoo.ts` と `src/app/api/prices` Yahoo!ファイナンスから現在値と為替を取る（公式APIではないため、取れない銘柄は手入力の現在値を使う）
+- `src/app/` 画面。CSVをブラウザ内で読み、保有一覧と信用建玉を表示する。補正は今はブラウザの localStorage に保存
 - `supabase/migrations/` データベースのスキーマ
 
 ## これから
 
-1. Supabase に保存し、ログインを付ける
-2. 価格の取り込み（日本株: Yahoo!ファイナンス、米国株と為替: Tiingo、投信: 運用会社の基準価額）と評価損益
+1. Supabase に保存し、ログインを付ける（取引・配当・補正）
+2. 投信の基準価額の自動取得
 3. 資産配分・銘柄別損益・ヒートマップ・配当の画面
 4. Vercel で公開し、毎日の価格更新を自動化
