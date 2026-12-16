@@ -16,8 +16,16 @@ export const yen = (n: number) => `${Math.round(n).toLocaleString("ja-JP")} 円`
 export const fmt = (n: number, digits = 0) =>
   n.toLocaleString("ja-JP", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** 損益の色。日本の慣習に合わせて利益を赤、損失を緑にする */
+/** 損益の色。利益は赤、損失は青（赤と緑は色覚の個人差で見分けにくいため） */
 export const pnlClass = (n: number | null) =>
-  n === null || n === 0 ? "" : n > 0 ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400";
+  n === null || n === 0 ? "" : n > 0 ? "text-[var(--pnl-up)]" : "text-[var(--pnl-down)]";
+
+export const MARKET_LABEL = ASSET_LABEL;
+
+export const pct = (share: number, digits = 1) => `${(share * 100).toFixed(digits)}%`;
+
+/** 金額を「123.4万円」のように短くする */
+export const manYen = (n: number) =>
+  Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(2)}億円` : Math.abs(n) >= 1e4 ? `${(n / 1e4).toFixed(1)}万円` : `${Math.round(n)}円`;
 
 export const signed = (n: number) => `${n > 0 ? "+" : ""}${Math.round(n).toLocaleString("ja-JP")}`;

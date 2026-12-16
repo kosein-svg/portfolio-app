@@ -5,10 +5,15 @@ import { useMemo, useState, useTransition } from "react";
 import type { SavedData } from "@/lib/db/load";
 import { FILE_KIND_LABEL, parseBrokerCsv, type Dividend, type ParseResult, type Trade } from "@/lib/importers";
 import { applyOverrides, overrideKey, type HoldingOverride } from "@/lib/portfolio/overrides";
+import { heatmapCells, pnlBySymbol } from "@/lib/portfolio/analytics";
 import { buildPortfolio, dedupe } from "@/lib/portfolio/positions";
 import { symbolsFor, valueHoldings, valueMargins, type ValuedHolding } from "@/lib/portfolio/valuation";
 import type { Quote } from "@/lib/prices/yahoo";
 import { USDJPY } from "@/lib/prices/yahoo";
+import { AllocationPanel } from "./analysis/allocation-panel";
+import { DividendChart } from "./analysis/dividend-chart";
+import { Heatmap } from "./analysis/heatmap";
+import { SymbolPnlPanel } from "./analysis/symbol-pnl";
 import { createImportBatch, deleteOverride, refreshSaved, saveOverride, saveRows } from "./actions";
 import { ACCOUNT_LABEL, ASSET_LABEL, BROKER_LABEL, fmt, pnlClass, signed, yen } from "./labels";
 import { OverrideForm } from "./override-form";
@@ -28,6 +33,14 @@ const th = "py-1 font-normal";
 const td = "py-1";
 const row = "border-t border-neutral-200 dark:border-neutral-800";
 
+const VIEWS = [
+  { key: "holdings", label: "保有一覧" },
+  { key: "analysis", label: "分析" },
+  { key: "heatmap", label: "ヒートマップ" },
+  { key: "dividends", label: "配当" },
+] as const;
+type View = (typeof VIEWS)[number]["key"];
+
 /**
  * saved があればデータベース保存モード（取引・配当・補正をSupabaseに保存）、
  * 無ければローカルモード（CSVはその場で読むだけ、補正はこのブラウザに保存）。
@@ -41,6 +54,7 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
     loading: false,
     missing: [],
   });
+  const [view, setView] = useState<View>("holdings");
   const [editing, setEditing] = useState<Partial<HoldingOverride> | null>(null);
   const local = useOverrides();
   const overrides = saved ? saved.overrides : local.overrides;
@@ -98,7 +112,9 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
       trades.push(...f.result.trades);
       dividends.push(...f.result.dividends);
     }
-    return buildPortfolio(dedupe(trades), dedupe(dividends));
+    const t = dedupe(trades);
+    const d = dedupe(dividends);
+    return { ...buildPortfolio(t, d), trades: t, dividends: d };
   }, [files, saved]);
 
   const holdings = useMemo(
@@ -234,6 +250,30 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
             </p>
           ))}
 
+          <nav role="tablist" className="flex gap-1 border-b border-neutral-200 text-sm dark:border-neutral-800">
+            {VIEWS.map((v) => (
+              <button
+                key={v.key}
+                role="tab"
+                aria-selected={view === v.key}
+                onClick={() => setView(v.key)}
+                className={`-mb-px border-b-2 px-4 py-2 ${view === v.key ? "border-neutral-900 font-medium dark:border-neutral-100" : "border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"}`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </nav>
+
+          {view === "analysis" && (
+            <div className="space-y-12">
+              <AllocationPanel holdings={holdings} />
+              <SymbolPnlPanel rows={pnlBySymbol(holdings, portfolio.closedHoldings, portfolio.trades, portfolio.dividends)} />
+            </div>
+          )}
+          {view === "heatmap" && <Heatmap cells={heatmapCells(holdings)} />}
+          {view === "dividends" && <DividendChart dividends={portfolio.dividends} />}
+
+          {view === "holdings" && (<>
           <section>
             <h2 className="text-lg font-semibold">保有銘柄（{holdings.length}）</h2>
             <HoldingsTable
@@ -293,6 +333,7 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
               </tbody>
             </table>
           </section>
+          </>)}
         </>
       )}
     </div>
