@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { dividendToRow, overrideToRow, tradeToRow } from "@/lib/db/mappers";
 import type { Dividend, FileKind, Trade } from "@/lib/importers/types";
+import { openingKey, type OpeningPosition } from "@/lib/portfolio/openings";
 import { overrideKey, type HoldingOverride } from "@/lib/portfolio/overrides";
 import { createClient, currentUserId } from "@/lib/supabase/server";
 
@@ -88,6 +89,21 @@ export async function saveOverride(o: HoldingOverride): Promise<void> {
 export async function deleteOverride(o: HoldingOverride): Promise<void> {
   const { supabase } = await requireUser();
   const { error } = await supabase.from("holding_overrides").delete().eq("holding_key", overrideKey(o));
+  if (error) throw new Error(error.message);
+  revalidatePath("/");
+}
+
+export async function saveOpening(o: OpeningPosition): Promise<void> {
+  const { supabase, userId } = await requireUser();
+  const row = { ...overrideToRow({ ...o, priceSymbol: null, manualPrice: null }), holding_key: openingKey(o), user_id: userId };
+  const { error } = await supabase.from("holding_overrides").upsert(row, { onConflict: "user_id,holding_key" });
+  if (error) throw new Error(error.message);
+  revalidatePath("/");
+}
+
+export async function deleteOpening(o: OpeningPosition): Promise<void> {
+  const { supabase } = await requireUser();
+  const { error } = await supabase.from("holding_overrides").delete().eq("holding_key", openingKey(o));
   if (error) throw new Error(error.message);
   revalidatePath("/");
 }

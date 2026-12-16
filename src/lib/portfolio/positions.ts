@@ -17,6 +17,8 @@ export interface Holding {
   realizedPnlJpy: number;
   /** 履歴が足りず、売却数量が保有数量を上回ったことがある */
   incomplete: boolean;
+  /** 履歴上の保有数を超えて売った数量の合計（＝履歴より前から持っていた分の目安） */
+  shortfall: number;
 }
 
 export interface MarginPosition {
@@ -34,6 +36,8 @@ export interface MarginPosition {
 export interface PortfolioSummary {
   holdings: Holding[];
   closedHoldings: Holding[];
+  /** 履歴が足りない銘柄（保有中・売却済みとも）。期首残高の入力を促すのに使う */
+  incompleteHoldings: Holding[];
   marginPositions: MarginPosition[];
   /** 信用取引の実現損益（円）の合計 */
   marginRealizedPnlJpy: number;
@@ -109,6 +113,7 @@ export function buildPortfolio(trades: Trade[], dividends: Dividend[]): Portfoli
         costLocal: 0,
         realizedPnlJpy: 0,
         incomplete: false,
+        shortfall: 0,
       };
       holdings.set(key, h);
     }
@@ -128,6 +133,7 @@ export function buildPortfolio(trades: Trade[], dividends: Dividend[]): Portfoli
   const reduceHolding = (h: Holding, qty: number): { costJpy: number; costLocal: number } => {
     if (qty > h.quantity + EPS) {
       h.incomplete = true;
+      h.shortfall += qty - h.quantity;
       qty = h.quantity;
     }
     if (h.quantity <= EPS) return { costJpy: 0, costLocal: 0 };
@@ -223,6 +229,7 @@ export function buildPortfolio(trades: Trade[], dividends: Dividend[]): Portfoli
   return {
     holdings: open,
     closedHoldings: closed,
+    incompleteHoldings: all.filter((h) => h.incomplete),
     marginPositions: [...margins.values()].filter((m) => m.quantity > EPS),
     marginRealizedPnlJpy,
     cashRealizedPnlJpy: all.reduce((s, h) => s + h.realizedPnlJpy, 0),

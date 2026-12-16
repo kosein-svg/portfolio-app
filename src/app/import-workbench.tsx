@@ -6,6 +6,7 @@ import type { SavedData } from "@/lib/db/load";
 import { FILE_KIND_LABEL, parseBrokerCsv, type Dividend, type ParseResult, type Trade } from "@/lib/importers";
 import { applyOverrides, overrideKey, type HoldingOverride } from "@/lib/portfolio/overrides";
 import { heatmapCells, pnlBySymbol } from "@/lib/portfolio/analytics";
+import { openingTrades, type OpeningPosition } from "@/lib/portfolio/openings";
 import { buildPortfolio, dedupe } from "@/lib/portfolio/positions";
 import { symbolsFor, valueHoldings, valueMargins, type ValuedHolding } from "@/lib/portfolio/valuation";
 import type { Quote } from "@/lib/prices/yahoo";
@@ -14,10 +15,11 @@ import { AllocationPanel } from "./analysis/allocation-panel";
 import { DividendChart } from "./analysis/dividend-chart";
 import { Heatmap } from "./analysis/heatmap";
 import { SymbolPnlPanel } from "./analysis/symbol-pnl";
-import { createImportBatch, deleteOverride, refreshSaved, saveOverride, saveRows } from "./actions";
+import { createImportBatch, deleteOpening, deleteOverride, refreshSaved, saveOpening, saveOverride, saveRows } from "./actions";
 import { ACCOUNT_LABEL, ASSET_LABEL, BROKER_LABEL, fmt, pnlClass, signed, yen } from "./labels";
 import { OverrideForm } from "./override-form";
-import { useOverrides } from "./override-store";
+import { OpeningsPanel } from "./openings-panel";
+import { useLocalOpenings, useLocalOverrides } from "./override-store";
 
 interface LoadedFile {
   name: string;
@@ -56,8 +58,10 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
   });
   const [view, setView] = useState<View>("holdings");
   const [editing, setEditing] = useState<Partial<HoldingOverride> | null>(null);
-  const local = useOverrides();
-  const overrides = saved ? saved.overrides : local.overrides;
+  const local = useLocalOverrides();
+  const localOpenings = useLocalOpenings();
+  const overrides = saved ? saved.overrides : local.items;
+  const openings = saved ? saved.openings : localOpenings.items;
   const save = (o: HoldingOverride) => (saved ? startSaving(async () => {
     await saveOverride(o);
     router.refresh();
@@ -66,6 +70,14 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
     await deleteOverride(o);
     router.refresh();
   }) : local.remove(o));
+  const saveOpen = (o: OpeningPosition) => (saved ? startSaving(async () => {
+    await saveOpening(o);
+    router.refresh();
+  }) : localOpenings.save(o));
+  const removeOpen = (o: OpeningPosition) => (saved ? startSaving(async () => {
+    await deleteOpening(o);
+    router.refresh();
+  }) : localOpenings.remove(o));
   const unsaved = files.filter((f) => f.result && !f.saved);
 
   async function onSelect(list: FileList | null) {
@@ -105,7 +117,7 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
   }
 
   const portfolio = useMemo(() => {
-    const trades: Trade[] = [...(saved?.trades ?? [])];
+    const trades: Trade[] = [...openingTrades(openings), ...(saved?.trades ?? [])];
     const dividends: Dividend[] = [...(saved?.dividends ?? [])];
     for (const f of files) {
       if (!f.result) continue;
@@ -115,7 +127,7 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
     const t = dedupe(trades);
     const d = dedupe(dividends);
     return { ...buildPortfolio(t, d), trades: t, dividends: d };
-  }, [files, saved]);
+  }, [files, saved, openings]);
 
   const holdings = useMemo(
     () => valueHoldings(applyOverrides(portfolio.holdings, overrides), quotes),
@@ -257,7 +269,7 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
 
           {portfolio.warnings.map((w) => (
             <p key={w} className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-              {w}「補正」から証券会社の画面の数量と取得単価を入れると、その値で上書きします。
+              {w}下の「履歴より前の保有」に、その分の数量と平均取得単価を入れてください。
             </p>
           ))}
 
@@ -309,6 +321,8 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
               }}
             />
           </section>
+
+          <OpeningsPanel incomplete={portfolio.incompleteHoldings} openings={openings} onSave={saveOpen} onRemove={removeOpen} />
 
           <section>
             <h2 className="text-lg font-semibold">信用建玉（{margins.length}）</h2>

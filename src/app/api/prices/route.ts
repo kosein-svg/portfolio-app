@@ -1,5 +1,5 @@
 import { saveQuotes } from "@/lib/prices/store";
-import { fetchYahooQuotes } from "@/lib/prices/yahoo";
+import { fetchQuotes } from "@/lib/prices/quotes";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   if (symbols.length === 0) {
     return Response.json({ error: "symbols を指定してください" }, { status: 400 });
   }
-  const quotes = await fetchYahooQuotes(symbols);
+  const quotes = await fetchQuotes(symbols);
   if (isSupabaseConfigured) {
     // 次に画面を開いたときと毎日の自動更新のために保存する。失敗しても価格は返す
     try {

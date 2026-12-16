@@ -1,5 +1,6 @@
 import "server-only";
 import type { Dividend, Trade } from "@/lib/importers/types";
+import { OPENING_PREFIX, type OpeningPosition } from "@/lib/portfolio/openings";
 import type { HoldingOverride } from "@/lib/portfolio/overrides";
 import { loadQuotes } from "@/lib/prices/store";
 import type { Quote } from "@/lib/prices/yahoo";
@@ -36,9 +37,13 @@ export interface SavedData {
   trades: Trade[];
   dividends: Dividend[];
   overrides: HoldingOverride[];
+  /** 履歴より前の保有（期首残高） */
+  openings: OpeningPosition[];
   /** 保存済みの最新株価（毎日の自動更新か「価格を更新」で保存されたもの） */
   quotes: Record<string, Quote>;
 }
+
+const isOpening = (r: Record<string, unknown>) => String(r.holding_key).startsWith(OPENING_PREFIX);
 
 export async function loadSavedData(): Promise<SavedData> {
   const supabase = await createClient();
@@ -52,7 +57,8 @@ export async function loadSavedData(): Promise<SavedData> {
   return {
     trades: trades.map(rowToTrade),
     dividends: dividends.map(rowToDividend),
-    overrides: overrides.map(rowToOverride),
+    overrides: overrides.filter((r) => !isOpening(r)).map(rowToOverride),
+    openings: overrides.filter(isOpening).map(rowToOverride),
     quotes,
   };
 }

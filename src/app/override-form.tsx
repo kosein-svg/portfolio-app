@@ -89,8 +89,8 @@ export function OverrideForm({
           <input className={input} type="number" step="any" value={o.fxRate ?? ""} onChange={(e) => set("fxRate", numOrNull(e.target.value))} />
         </Field>
       )}
-      <Field label="価格シンボル（任意）">
-        <input className={input} value={o.priceSymbol ?? ""} onChange={(e) => set("priceSymbol", e.target.value)} placeholder="投信など" />
+      <Field label={o.assetClass === "fund" ? "ISIN（基準価額の自動取得用）" : "価格シンボル（任意）"}>
+        <input className={input} value={o.priceSymbol ?? ""} onChange={(e) => set("priceSymbol", e.target.value)} placeholder="投信は ISIN（JP90C000H1T1 など）" />
       </Field>
       <Field label="現在値の手入力（任意）">
         <input className={input} type="number" step="any" value={o.manualPrice ?? ""} onChange={(e) => set("manualPrice", numOrNull(e.target.value))} />
