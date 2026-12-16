@@ -28,3 +28,46 @@ body {
   text-align: right;
   white-space: nowrap;
 }
+
+/* グラフの色（データ可視化の参照パレットに合わせる。ダークモードは別の段を選ぶ） */
+:root {
+  --viz-surface: #ffffff;
+  --viz-text-2: #666666;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-series-1: #257de0;
+  --viz-mid: #efefef;
+  --viz-up-1: #f6b3b3;
+  --viz-up-2: #ec4647;
+  --viz-up-3: #b9292a;
+  --viz-down-1: #b6d5f8;
+  --viz-down-2: #519ced;
+  --viz-down-3: #1757ac;
+  --pnl-up: #c62828;
+  --pnl-down: #1b64be;
+  --viz-on-weak: #191919;
+  --viz-on-mid: #ffffff;
+  --viz-on-strong: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --viz-surface: #191919;
+    --viz-text-2: #9c9c9c;
+    --viz-grid: #303030;
+    --viz-axis: #474747;
+    --viz-series-1: #338ced;
+    --viz-mid: #383838;
+    --viz-up-1: #7a2a2a;
+    --viz-up-2: #c73a3b;
+    --viz-up-3: #eb6263;
+    --viz-down-1: #1d3d66;
+    --viz-down-2: #2370cd;
+    --viz-down-3: #6aabf1;
+    --pnl-up: #f07a7a;
+    --pnl-down: #6aabf1;
+    --viz-on-weak: #efefef;
+    --viz-on-mid: #ffffff;
+    --viz-on-strong: #0b0b0b;
+  }
+}
