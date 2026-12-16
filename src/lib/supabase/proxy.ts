@@ -2,7 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabaseKey, supabaseUrl } from "./config";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+// /api/cron はログインの代わりに CRON_SECRET で確認する
+const PUBLIC_PATHS = ["/login", "/auth", "/api/cron"];
 
 /** リクエストごとにセッションを更新し、未ログインならログイン画面へ送る */
 export async function updateSession(request: NextRequest) {
