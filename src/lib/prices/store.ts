@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isFundIsin } from "./toushin";
 import type { Quote } from "./yahoo";
 
 /** 価格の日付。日本株と為替は東京、それ以外はニューヨークの日付にする */
 export function priceDate(q: Pick<Quote, "symbol" | "asOf">): string | null {
   if (!q.asOf) return null;
-  const tz = q.symbol.endsWith(".T") || q.symbol.endsWith("=X") ? "Asia/Tokyo" : "America/New_York";
+  const tokyo = q.symbol.endsWith(".T") || q.symbol.endsWith("=X") || isFundIsin(q.symbol);
+  const tz = tokyo ? "Asia/Tokyo" : "America/New_York";
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(q.asOf),
   );

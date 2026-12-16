@@ -17,6 +17,7 @@ const holding = (h: Partial<Holding>): Holding => ({
   costLocal: 825886,
   realizedPnlJpy: 0,
   incomplete: false,
+  shortfall: 0,
   ...h,
 });
 

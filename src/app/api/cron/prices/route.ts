@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadQuotes, saveQuotes } from "@/lib/prices/store";
-import { fetchYahooQuotes, USDJPY } from "@/lib/prices/yahoo";
+import { fetchQuotes } from "@/lib/prices/quotes";
+import { USDJPY } from "@/lib/prices/yahoo";
 
 /**
  * 毎日の株価更新（Vercel Cron から呼ばれる）。
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   }
   const supabase = createAdminClient();
   const symbols = [...new Set([USDJPY, ...Object.keys(await loadQuotes(supabase))])];
-  const quotes = await fetchYahooQuotes(symbols);
+  const quotes = await fetchQuotes(symbols);
   await saveQuotes(supabase, Object.values(quotes));
   const missing = symbols.filter((s) => !quotes[s]);
   return Response.json({ updated: Object.keys(quotes).length, missing });

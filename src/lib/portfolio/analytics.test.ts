@@ -6,7 +6,7 @@ import type { ValuedHolding } from "./valuation";
 
 const valued = (h: Partial<ValuedHolding>): ValuedHolding => ({
   key: "k", broker: "sbi", accountType: "tokutei", assetClass: "jp_stock", code: "1111", name: "A", currency: "JPY",
-  quantity: 100, costJpy: 100000, costLocal: 100000, realizedPnlJpy: 0, incomplete: false, overridden: false,
+  quantity: 100, costJpy: 100000, costLocal: 100000, realizedPnlJpy: 0, incomplete: false, shortfall: 0, overridden: false,
   priceSymbol: null, manualPrice: null, symbol: "1111.T", price: 1200, priceSource: "quote",
   marketValueJpy: 120000, unrealizedPnlJpy: 20000, unrealizedPnlPct: 20, dayChangePct: 1.5, ...h,
 });
@@ -41,7 +41,7 @@ describe("銘柄別損益", () => {
   it("証券会社をまたいで、含み・現物実現・信用実現・配当を合計する", () => {
     const closed: Holding[] = [
       { key: "c", broker: "monex", accountType: "tokutei", assetClass: "jp_stock", code: "2222", name: "B", currency: "JPY",
-        quantity: 0, costJpy: 0, costLocal: 0, realizedPnlJpy: -5000, incomplete: false },
+        quantity: 0, costJpy: 0, costLocal: 0, realizedPnlJpy: -5000, incomplete: false, shortfall: 0 },
     ];
     const trades = [
       { side: "margin_close_long", realizedPnlJpy: 3000, assetClass: "jp_stock", code: "1111", name: "A" },

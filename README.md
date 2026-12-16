@@ -54,13 +54,15 @@ npm run lint
 - `src/lib/portfolio/overrides.ts` 保有の手動補正（履歴より前の保有や、計算が合わない銘柄の上書き）
 - `src/lib/portfolio/valuation.ts` 現在値から評価額・評価損益・前日比を計算する
 - `src/lib/prices/yahoo.ts` と `src/app/api/prices` Yahoo!ファイナンスから現在値と為替を取る（公式APIではないため、取れない銘柄は手入力の現在値を使う）
+- `src/lib/prices/toushin.ts` 投資信託協会の基準価額CSVを読む（ISIN → 協会コード → CSV）
+- `src/lib/portfolio/openings.ts` 履歴より前の保有（期首残高）
 - `src/lib/prices/store.ts` と `src/app/api/cron/prices` 取った価格を保存し、毎日自動で取り直す
 - `src/app/` 画面。CSVをブラウザ内で読み、保有一覧と信用建玉を表示する
 - `src/app/actions.ts` と `src/lib/db/` Supabase への保存と読み込み（同じ行は重複キーで1件にまとめる）
 - `src/proxy.ts` と `src/app/login/` メールのログインリンクによるログイン
 - `supabase/migrations/` データベースのスキーマ
 
-## これから
+## 補足
 
-1. 投信の基準価額の自動取得
-2. 履歴より前に買って売った銘柄の取得単価の手入力（現物の実現損益を正しくする）
+- 投信の価格: 保有一覧の「補正」で ISIN（例: JP90C000H1T1）を入れると、「価格を更新」で投資信託協会から基準価額を取る
+- 履歴より前の保有: 売却数が履歴上の保有数を上回った銘柄は、保有一覧の下に入力欄が出る。数量と平均取得単価を入れると、履歴の最初に入庫として足して実現損益を計算する

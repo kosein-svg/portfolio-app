@@ -57,6 +57,7 @@ export function applyOverrides(holdings: Holding[], overrides: HoldingOverride[]
       costJpy: o.currency === "USD" && !o.fxRate && base ? (base.costJpy / (base.costLocal || 1)) * costLocal : costJpy,
       realizedPnlJpy: base?.realizedPnlJpy ?? 0,
       incomplete: false,
+      shortfall: 0,
       overridden: true,
       priceSymbol: o.priceSymbol ?? null,
       manualPrice: o.manualPrice ?? null,
