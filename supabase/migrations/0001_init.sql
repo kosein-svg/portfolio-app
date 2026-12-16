@@ -1,5 +1,6 @@
 -- ポートフォリオ管理アプリの初期スキーマ（Supabase / Postgres）
--- 利用者は本人のみ。全テーブルに user_id を持たせ、行レベルセキュリティで本人の行だけ読めるようにする。
+-- 利用者は本人のみ。全テーブルに user_id を持たせ、行レベルセキュリティで本人の行だけ読み書きできるようにする。
+-- 銘柄はコードと名前を各行に直接持つ（証券会社ごとに名前の表記が違うため、名寄せは画面側で行う）。
 
 create type broker as enum ('sbi', 'rakuten', 'monex');
 create type account_type as enum ('tokutei', 'ippan', 'nisa_growth', 'nisa_tsumitate', 'nisa_old', 'unknown');
@@ -11,24 +12,10 @@ create type trade_side as enum (
 );
 create type dividend_kind as enum ('dividend', 'margin_adjustment');
 
--- 銘柄。日本株は証券コード、米国株はティッカー、投信は協会コード（分かるまでは名前）で識別する
-create table securities (
-  id bigint generated always as identity primary key,
-  asset_class asset_class not null,
-  code text,
-  name text not null,
-  currency text not null default 'JPY' check (currency in ('JPY', 'USD')),
-  sector text,
-  -- 価格取得用のシンボル（例: 7203.T, AAPL, 投信の協会コード）
-  price_symbol text,
-  unique nulls not distinct (asset_class, code, name)
-);
-
 -- CSVの取り込み1回分
 create table import_batches (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  broker broker not null,
   file_kind text not null,
   file_name text not null,
   imported_at timestamptz not null default now(),
@@ -39,16 +26,18 @@ create table import_batches (
 create table trades (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  import_batch_id bigint references import_batches on delete set null,
+  import_batch_id bigint references import_batches on delete cascade,
   broker broker not null,
   account_type account_type not null,
-  security_id bigint not null references securities,
+  asset_class asset_class not null,
+  code text,
+  name text not null,
   trade_date date not null,
   settle_date date,
   side trade_side not null,
   quantity numeric not null,
   price numeric,
-  currency text not null,
+  currency text not null check (currency in ('JPY', 'USD')),
   fx_rate numeric,
   fee numeric not null default 0,
   amount_jpy numeric,
@@ -62,16 +51,18 @@ create index trades_user_date on trades (user_id, trade_date);
 create table dividends (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  import_batch_id bigint references import_batches on delete set null,
+  import_batch_id bigint references import_batches on delete cascade,
   broker broker not null,
   account_type account_type not null,
-  security_id bigint not null references securities,
+  asset_class asset_class not null,
+  code text,
+  name text not null,
   pay_date date not null,
   kind dividend_kind not null,
   quantity numeric,
   gross numeric,
   net numeric not null,
-  currency text not null,
+  currency text not null check (currency in ('JPY', 'USD')),
   net_jpy numeric,
   tax_jpy numeric,
   fx_rate numeric,
@@ -80,28 +71,33 @@ create table dividends (
 );
 create index dividends_user_date on dividends (user_id, pay_date);
 
--- 保有証券一覧CSV（または手入力）による、ある日の保有の写し。履歴より前から持っている分の補正に使う
-create table holding_snapshots (
+-- 保有の手動補正。取引履歴から計算した保有を、この値で置き換える（数量0なら持っていない扱い）
+create table holding_overrides (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  as_of date not null,
+  holding_key text not null,
   broker broker not null,
   account_type account_type not null,
-  security_id bigint not null references securities,
+  asset_class asset_class not null,
+  code text,
+  name text not null,
   quantity numeric not null,
-  avg_cost numeric,
-  cost_jpy numeric,
-  market_price numeric,
-  unique (user_id, as_of, broker, account_type, security_id)
+  avg_cost numeric not null,
+  currency text not null check (currency in ('JPY', 'USD')),
+  fx_rate numeric,
+  price_symbol text,
+  manual_price numeric,
+  updated_at timestamptz not null default now(),
+  unique (user_id, holding_key)
 );
 
--- 日次の終値（投信は基準価額）。全員共通のデータなので user_id は持たない
+-- 日次の終値と為替（毎日の価格更新ジョブで使う。全員共通なので user_id は持たない）
 create table prices (
-  security_id bigint not null references securities,
+  symbol text not null,
   price_date date not null,
   close numeric not null,
   source text not null,
-  primary key (security_id, price_date)
+  primary key (symbol, price_date)
 );
 
 create table fx_rates (
@@ -109,22 +105,22 @@ create table fx_rates (
   usd_jpy numeric not null
 );
 
--- 行レベルセキュリティ: 本人の行だけ読み書きできる
 alter table import_batches enable row level security;
 alter table trades enable row level security;
 alter table dividends enable row level security;
-alter table holding_snapshots enable row level security;
-alter table securities enable row level security;
+alter table holding_overrides enable row level security;
 alter table prices enable row level security;
 alter table fx_rates enable row level security;
 
-create policy own_rows on import_batches for all using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy own_rows on trades for all using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy own_rows on dividends for all using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy own_rows on holding_snapshots for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_rows on import_batches for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own_rows on trades for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own_rows on dividends for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own_rows on holding_overrides for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
--- 銘柄・価格・為替はログイン中なら読める。書き込みは価格更新ジョブ（service role）と取り込み処理から行う
-create policy read_all on securities for select to authenticated using (true);
-create policy insert_any on securities for insert to authenticated with check (true);
+-- 価格と為替はログイン中なら読める。書き込みは価格更新ジョブ（service role）から行う
 create policy read_all on prices for select to authenticated using (true);
 create policy read_all on fx_rates for select to authenticated using (true);

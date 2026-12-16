@@ -17,7 +17,17 @@ SBI証券・楽天証券・マネックス証券の取引履歴と配当金のCS
 
 どれもShift-JISのまま読み込める。ファイルの種類は中身の見出しから自動で判定する。
 
-## 開発
+## Supabase の準備（初回だけ）
+
+設定しなくても動く（ローカルモード: CSVはその場で読むだけ、補正はブラウザに保存）。保存とログインを使うときは次の手順で設定する。
+
+1. [Supabase](https://supabase.com/dashboard) で新しいプロジェクトを作る（リージョンは Tokyo）
+2. SQL Editor で `supabase/migrations/0001_init.sql` の中身を実行する
+3. Authentication > Users > Add user で、自分のメールアドレスのユーザーを1人作る。ログイン画面は登録済みのアドレスにしかリンクを送らない
+4. Authentication > Sign In / Providers で「Allow new users to sign up」をオフにする（他人が登録できないように）
+5. Authentication > URL Configuration で、Site URL と Redirect URLs に `http://localhost:3000/auth/callback`（公開後は本番のURLの `/auth/callback` も）を入れる
+6. `.env.example` を `.env.local` にコピーし、Project URL と Publishable key を入れる
+
 
 ```bash
 npm install
@@ -33,12 +43,13 @@ npm run lint
 - `src/lib/portfolio/overrides.ts` 保有の手動補正（履歴より前の保有や、計算が合わない銘柄の上書き）
 - `src/lib/portfolio/valuation.ts` 現在値から評価額・評価損益・前日比を計算する
 - `src/lib/prices/yahoo.ts` と `src/app/api/prices` Yahoo!ファイナンスから現在値と為替を取る（公式APIではないため、取れない銘柄は手入力の現在値を使う）
-- `src/app/` 画面。CSVをブラウザ内で読み、保有一覧と信用建玉を表示する。補正は今はブラウザの localStorage に保存
+- `src/app/` 画面。CSVをブラウザ内で読み、保有一覧と信用建玉を表示する
+- `src/app/actions.ts` と `src/lib/db/` Supabase への保存と読み込み（同じ行は重複キーで1件にまとめる）
+- `src/proxy.ts` と `src/app/login/` メールのログインリンクによるログイン
 - `supabase/migrations/` データベースのスキーマ
 
 ## これから
 
-1. Supabase に保存し、ログインを付ける（取引・配当・補正）
-2. 投信の基準価額の自動取得
-3. 資産配分・銘柄別損益・ヒートマップ・配当の画面
-4. Vercel で公開し、毎日の価格更新を自動化
+1. 投信の基準価額の自動取得
+2. 資産配分・銘柄別損益・ヒートマップ・配当の画面
+3. Vercel で公開し、毎日の価格更新を自動化

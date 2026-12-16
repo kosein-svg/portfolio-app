@@ -1,12 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import type { SavedData } from "@/lib/db/load";
 import { FILE_KIND_LABEL, parseBrokerCsv, type Dividend, type ParseResult, type Trade } from "@/lib/importers";
 import { applyOverrides, overrideKey, type HoldingOverride } from "@/lib/portfolio/overrides";
 import { buildPortfolio, dedupe } from "@/lib/portfolio/positions";
 import { symbolsFor, valueHoldings, valueMargins, type ValuedHolding } from "@/lib/portfolio/valuation";
 import type { Quote } from "@/lib/prices/yahoo";
 import { USDJPY } from "@/lib/prices/yahoo";
+import { createImportBatch, deleteOverride, refreshSaved, saveOverride, saveRows } from "./actions";
 import { ACCOUNT_LABEL, ASSET_LABEL, BROKER_LABEL, fmt, pnlClass, signed, yen } from "./labels";
 import { OverrideForm } from "./override-form";
 import { useOverrides } from "./override-store";
@@ -15,13 +18,23 @@ interface LoadedFile {
   name: string;
   result?: ParseResult;
   error?: string;
+  /** 保存の結果（保存済みのファイルだけ） */
+  saved?: { newTrades: number; newDividends: number; error?: string };
 }
 
+/** 1回の保存で送る行数。サーバーアクションの送信サイズ上限（1MB）に収まる量 */
+const SAVE_CHUNK = 1000;
 const th = "py-1 font-normal";
 const td = "py-1";
 const row = "border-t border-neutral-200 dark:border-neutral-800";
 
-export function ImportWorkbench() {
+/**
+ * saved があればデータベース保存モード（取引・配当・補正をSupabaseに保存）、
+ * 無ければローカルモード（CSVはその場で読むだけ、補正はこのブラウザに保存）。
+ */
+export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
+  const router = useRouter();
+  const [saving, startSaving] = useTransition();
   const [files, setFiles] = useState<LoadedFile[]>([]);
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
   const [priceState, setPriceState] = useState<{ loading: boolean; missing: string[]; error?: string; at?: string }>({
@@ -29,7 +42,17 @@ export function ImportWorkbench() {
     missing: [],
   });
   const [editing, setEditing] = useState<Partial<HoldingOverride> | null>(null);
-  const { overrides, save, remove } = useOverrides();
+  const local = useOverrides();
+  const overrides = saved ? saved.overrides : local.overrides;
+  const save = (o: HoldingOverride) => (saved ? startSaving(async () => {
+    await saveOverride(o);
+    router.refresh();
+  }) : local.save(o));
+  const remove = (o: HoldingOverride) => (saved ? startSaving(async () => {
+    await deleteOverride(o);
+    router.refresh();
+  }) : local.remove(o));
+  const unsaved = files.filter((f) => f.result && !f.saved);
 
   async function onSelect(list: FileList | null) {
     if (!list) return;
@@ -45,16 +68,38 @@ export function ImportWorkbench() {
     setFiles((prev) => [...prev.filter((p) => !loaded.some((l) => l.name === p.name)), ...loaded]);
   }
 
+  function saveFiles() {
+    startSaving(async () => {
+      for (const f of unsaved) {
+        const { kind, trades, dividends } = f.result!;
+        const outcome = { newTrades: 0, newDividends: 0, error: undefined as string | undefined };
+        try {
+          const batchId = await createImportBatch(f.name, kind);
+          for (let i = 0; i < Math.max(trades.length, dividends.length); i += SAVE_CHUNK) {
+            const r = await saveRows(batchId, trades.slice(i, i + SAVE_CHUNK), dividends.slice(i, i + SAVE_CHUNK));
+            outcome.newTrades += r.newTrades;
+            outcome.newDividends += r.newDividends;
+          }
+        } catch (e) {
+          outcome.error = e instanceof Error ? e.message : String(e);
+        }
+        setFiles((prev) => prev.map((p) => (p.name === f.name ? { ...p, saved: outcome } : p)));
+      }
+      await refreshSaved();
+      router.refresh();
+    });
+  }
+
   const portfolio = useMemo(() => {
-    const trades: Trade[] = [];
-    const dividends: Dividend[] = [];
+    const trades: Trade[] = [...(saved?.trades ?? [])];
+    const dividends: Dividend[] = [...(saved?.dividends ?? [])];
     for (const f of files) {
       if (!f.result) continue;
       trades.push(...f.result.trades);
       dividends.push(...f.result.dividends);
     }
     return buildPortfolio(dedupe(trades), dedupe(dividends));
-  }, [files]);
+  }, [files, saved]);
 
   const holdings = useMemo(
     () => valueHoldings(applyOverrides(portfolio.holdings, overrides), quotes),
@@ -88,6 +133,15 @@ export function ImportWorkbench() {
           CSVを選ぶ（複数可）
           <input type="file" accept=".csv,text/csv" multiple className="sr-only" onChange={(e) => onSelect(e.target.files)} />
         </label>
+        {saved && unsaved.length > 0 && (
+          <button
+            onClick={saveFiles}
+            disabled={saving}
+            className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-600 disabled:opacity-40"
+          >
+            {saving ? "保存中…" : `${unsaved.length}件のCSVを保存`}
+          </button>
+        )}
         <button
           onClick={refreshPrices}
           disabled={!hasData || priceState.loading}
@@ -131,6 +185,7 @@ export function ImportWorkbench() {
               <th className={`${th} num`}>取引</th>
               <th className={`${th} num`}>配当</th>
               <th className={`${th} num`}>読み飛ばし</th>
+              {saved && <th className={th}>保存</th>}
             </tr>
           </thead>
           <tbody>
@@ -143,9 +198,18 @@ export function ImportWorkbench() {
                     <td className={`${td} num`}>{fmt(f.result.trades.length)}</td>
                     <td className={`${td} num`}>{fmt(f.result.dividends.length)}</td>
                     <td className={`${td} num`}>{fmt(f.result.skipped.length)}</td>
+                    {saved && (
+                      <td className={`${td} pl-4`}>
+                        {!f.saved
+                          ? <span className="text-neutral-500">未保存</span>
+                          : f.saved.error
+                            ? <span className="text-red-600">失敗: {f.saved.error}</span>
+                            : `新規 取引${fmt(f.saved.newTrades)}・配当${fmt(f.saved.newDividends)}`}
+                      </td>
+                    )}
                   </>
                 ) : (
-                  <td className={`${td} text-red-600`} colSpan={4}>{f.error}</td>
+                  <td className={`${td} text-red-600`} colSpan={saved ? 5 : 4}>{f.error}</td>
                 )}
               </tr>
             ))}
