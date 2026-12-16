@@ -124,3 +124,9 @@ create policy own_rows on holding_overrides for all to authenticated
 -- 価格と為替はログイン中なら読める。書き込みは価格更新ジョブ（service role）から行う
 create policy read_all on prices for select to authenticated using (true);
 create policy read_all on fx_rates for select to authenticated using (true);
+
+-- テーブルの操作権限（0002_grants.sql と同じ。新規に作るときはここで付く）
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table import_batches, trades, dividends, holding_overrides to authenticated;
+grant select on table prices, fx_rates to authenticated;
+grant usage, select on all sequences in schema public to authenticated;

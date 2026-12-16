@@ -22,7 +22,7 @@ SBI証券・楽天証券・マネックス証券の取引履歴と配当金のCS
 設定しなくても動く（ローカルモード: CSVはその場で読むだけ、補正はブラウザに保存）。保存とログインを使うときは次の手順で設定する。
 
 1. [Supabase](https://supabase.com/dashboard) で新しいプロジェクトを作る（リージョンは Tokyo）
-2. SQL Editor で `supabase/migrations/0001_init.sql` の中身を実行する
+2. SQL Editor で `supabase/migrations/0001_init.sql` の中身を実行する（0001 を以前に実行済みなら、`0002_grants.sql` だけを追加で実行する）
 3. Authentication > Users > Add user で、自分のメールアドレスのユーザーを1人作る。ログイン画面は登録済みのアドレスにしかリンクを送らない
 4. Authentication > Sign In / Providers で「Allow new users to sign up」をオフにする（他人が登録できないように）
 5. Authentication > URL Configuration で、Site URL と Redirect URLs に `http://localhost:3000/auth/callback`（公開後は本番のURLの `/auth/callback` も）を入れる

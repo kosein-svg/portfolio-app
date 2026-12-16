@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { loadSavedData } from "@/lib/db/load";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -25,6 +26,8 @@ export default function Home() {
 }
 
 async function SavedPortfolio() {
+  // ログイン中の本人のデータなので、毎回リクエスト時に読む（事前レンダリングしない）
+  await connection();
   const saved = await loadSavedData();
   return (
     <>
