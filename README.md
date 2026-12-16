@@ -22,7 +22,7 @@ SBI証券・楽天証券・マネックス証券の取引履歴と配当金のCS
 設定しなくても動く（ローカルモード: CSVはその場で読むだけ、補正はブラウザに保存）。保存とログインを使うときは次の手順で設定する。
 
 1. [Supabase](https://supabase.com/dashboard) で新しいプロジェクトを作る（リージョンは Tokyo）
-2. SQL Editor で `supabase/migrations/0001_init.sql` の中身を実行する（0001 を以前に実行済みなら、`0002_grants.sql` だけを追加で実行する）
+2. SQL Editor で `supabase/migrations/0001_init.sql` の中身を実行する。続けて `0003_quotes.sql` も実行する（以前に 0001 を実行済みなら、まだ実行していない番号のファイルだけを順に実行する）
 3. Authentication > Users > Add user で、自分のメールアドレスのユーザーを1人作る。ログイン画面は登録済みのアドレスにしかリンクを送らない
 4. Authentication > Sign In / Providers で「Allow new users to sign up」をオフにする（他人が登録できないように）
 5. Authentication > URL Configuration で、Site URL と Redirect URLs に `http://localhost:3000/auth/callback`（公開後は本番のURLの `/auth/callback` も）を入れる
@@ -36,6 +36,17 @@ npm test        # CSV読み取りと保有計算のテスト
 npm run lint
 ```
 
+## Vercel で公開する
+
+1. Supabase の SQL Editor で `supabase/migrations/0003_quotes.sql` を実行しておく（株価の保存先）
+2. [Vercel](https://vercel.com/signup) に GitHub アカウントでサインアップし、Add New > Project でこのリポジトリを選ぶ
+3. Environment Variables に次の4つを入れて Deploy する
+   - `NEXT_PUBLIC_SUPABASE_URL` と `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`（`.env.local` と同じ値）
+   - `SUPABASE_SECRET_KEY` Supabase の Project Settings > API Keys の Secret key。毎日の株価更新だけが使う。画面やGitHubには出さない
+   - `CRON_SECRET` 自動更新を呼べるのは Vercel だけにするための合言葉。16文字以上の適当な文字列
+4. 公開されたURL（`https://〜.vercel.app`）の `/auth/callback` を、Supabase の Authentication > URL Configuration の Redirect URLs に足し、Site URL も公開URLにする
+5. 公開URLを開き、ログインして「価格を更新」を1回押す。以後は平日の16時と翌朝7時（日本時間）に、押したことのある銘柄の価格を自動で取り直す（`vercel.json`）
+
 ## 構成
 
 - `src/lib/importers/` 証券会社ごとのCSV読み取り。共通の `Trade`（約定）と `Dividend`（配当）に変換する
@@ -43,6 +54,7 @@ npm run lint
 - `src/lib/portfolio/overrides.ts` 保有の手動補正（履歴より前の保有や、計算が合わない銘柄の上書き）
 - `src/lib/portfolio/valuation.ts` 現在値から評価額・評価損益・前日比を計算する
 - `src/lib/prices/yahoo.ts` と `src/app/api/prices` Yahoo!ファイナンスから現在値と為替を取る（公式APIではないため、取れない銘柄は手入力の現在値を使う）
+- `src/lib/prices/store.ts` と `src/app/api/cron/prices` 取った価格を保存し、毎日自動で取り直す
 - `src/app/` 画面。CSVをブラウザ内で読み、保有一覧と信用建玉を表示する
 - `src/app/actions.ts` と `src/lib/db/` Supabase への保存と読み込み（同じ行は重複キーで1件にまとめる）
 - `src/proxy.ts` と `src/app/login/` メールのログインリンクによるログイン
@@ -51,5 +63,4 @@ npm run lint
 ## これから
 
 1. 投信の基準価額の自動取得
-2. 資産配分・銘柄別損益・ヒートマップ・配当の画面
-3. Vercel で公開し、毎日の価格更新を自動化
+2. 履歴より前に買って売った銘柄の取得単価の手入力（現物の実現損益を正しくする）

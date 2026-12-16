@@ -49,7 +49,7 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
   const router = useRouter();
   const [saving, startSaving] = useTransition();
   const [files, setFiles] = useState<LoadedFile[]>([]);
-  const [quotes, setQuotes] = useState<Record<string, Quote>>({});
+  const [quotes, setQuotes] = useState<Record<string, Quote>>(saved?.quotes ?? {});
   const [priceState, setPriceState] = useState<{ loading: boolean; missing: string[]; error?: string; at?: string }>({
     loading: false,
     missing: [],
@@ -129,7 +129,7 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
     try {
       const res = await fetch(`/api/prices?symbols=${encodeURIComponent(symbols.join(","))}`);
       const body = (await res.json()) as { quotes: Record<string, Quote>; missing: string[] };
-      setQuotes(body.quotes);
+      setQuotes((prev) => ({ ...prev, ...body.quotes }));
       setPriceState({ loading: false, missing: body.missing, at: new Date().toLocaleString("ja-JP") });
     } catch (e) {
       setPriceState({ loading: false, missing: [], error: e instanceof Error ? e.message : String(e) });
@@ -141,6 +141,11 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
   const totalValue = valued.reduce((s, h) => s + h.marketValueJpy!, 0);
   const totalUnrealized = valued.reduce((s, h) => s + h.unrealizedPnlJpy!, 0);
   const marginUnrealized = margins.reduce((s, m) => s + (m.unrealizedPnlJpy ?? 0), 0);
+
+  const latestQuoteAt = useMemo(() => {
+    const times = Object.values(quotes).map((q) => q.asOf).filter((t): t is string => t !== null).sort();
+    return times.length ? new Date(times[times.length - 1]).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) : null;
+  }, [quotes]);
 
   return (
     <div className="mt-8 space-y-10">
@@ -171,6 +176,12 @@ export function ImportWorkbench({ saved }: { saved: SavedData | null }) {
         >
           保有を手入力で追加
         </button>
+        {!priceState.at && latestQuoteAt && (
+          <span className="text-xs text-neutral-500">
+            保存済みの価格（{latestQuoteAt} 時点）
+            {quotes[USDJPY] && `・USD/JPY ${fmt(quotes[USDJPY].price, 2)}`}
+          </span>
+        )}
         {priceState.at && (
           <span className="text-xs text-neutral-500">
             {priceState.at} 取得
